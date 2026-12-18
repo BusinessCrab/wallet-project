@@ -1,8 +1,5 @@
 from decimal import Decimal
 
-from uvicorn.config import resolve_reload_patterns
-
-
 def test_add_income_success(db_session, client, wallet, auth_headers):
     # Act
     response = client.post(
