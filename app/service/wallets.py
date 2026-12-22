@@ -1,24 +1,27 @@
+from decimal import Decimal
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.enum import CurrencyEnum
 from app.models import Wallet, User
-from app.schemas import CreateWalletRequest, WalletResponse
+from app.schemas import CreateWalletRequest, WalletResponse, TotalBalance
 from app.repository import wallets as wallets_repository
+from app.service import exchange as exchange_service
 
-def get_balance(db: Session, current_user: User, wallet_name: str | None = None):
-    if wallet_name is None:
-        wallets: list[Wallet] = wallets_repository.get_all_wallets(db, current_user.id)
-        return {"total_balance": sum(wallet.balance for wallet in wallets)}
+async def get_total_balance(db: Session, current_user: User) -> TotalBalance:
+    wallets: list[Wallet] = wallets_repository.get_all_wallets(db, current_user.id)
+    total_balance = Decimal(0)
 
-    wallet = wallets_repository.get_wallet_by_name(db, current_user.id, wallet_name)
+    for wallet in wallets:
+        if wallet.currency == CurrencyEnum.RUB:
+            total_balance += wallet.balance
+        else:
+            exchange_rate = await exchange_service.get_exchange_rate(wallet.currency, CurrencyEnum.RUB)
+            total_balance += exchange_rate * wallet.balance
 
-    if wallet is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Wallet '{wallet_name}' not found"
-        )
 
-    return WalletResponse.model_validate(wallet)
+    return TotalBalance(total_balance=total_balance)
 
 def create_wallet(db: Session, current_user: User, wallet: CreateWalletRequest) -> WalletResponse:
     if wallets_repository.is_wallet_exist(db, current_user.id, wallet.name):
@@ -31,3 +34,7 @@ def create_wallet(db: Session, current_user: User, wallet: CreateWalletRequest) 
     db.commit()
 
     return WalletResponse.model_validate(wallet)
+
+def get_all_wallets(db: Session, current_user: User) -> list[WalletResponse]:
+    wallets = wallets_repository.get_all_wallets(db, current_user.id)
+    return [WalletResponse.model_validate(wallet) for wallet in wallets]
