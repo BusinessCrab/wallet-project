@@ -71,7 +71,7 @@ class OperationResponse(BaseModel):
     subcategory: str | None
     created_at: datetime
 
-class TransferCreateSchema(BaseModel):
+class TransferResponse(BaseModel):
     from_wallet_id: int
     to_wallet_id: int
     amount: Decimal

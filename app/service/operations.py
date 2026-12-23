@@ -12,15 +12,20 @@ from app.repository import operations as operations_repository
 from app.service.exchange import get_exchange_rate
 
 
-def add_income(db: Session, current_user: User, operation: OperationRequest) -> OperationResponse:
-    if not wallets_repository.is_wallet_exist(db, current_user.id, operation.wallet_name):
+def add_income(
+    db: Session,
+    current_user: User,
+    operation: OperationRequest
+) -> OperationResponse:
+    if not wallets_repository.wallet_exist(db, current_user.id, operation.wallet_name):
         raise HTTPException(
             status_code=404,
             detail=f"Wallet '{operation.wallet_name}' not found"
         )
 
-    wallet: Wallet | None = wallets_repository.add_income(db, current_user.id, operation.wallet_name, operation.amount)
-    operation: Operation | None = operations_repository.create_operation(
+    wallet = wallets_repository.get_wallet_by_name(db, current_user.id, operation.wallet_name)
+    wallet.balance += operation.amount
+    operation = operations_repository.create_operation(
         db=db,
         wallet_id=wallet.id,
         type=OperationType.INCOME,
@@ -32,8 +37,12 @@ def add_income(db: Session, current_user: User, operation: OperationRequest) -> 
 
     return OperationResponse.model_validate(operation)
 
-def add_expense(db: Session, current_user: User, operation: OperationRequest) -> OperationResponse:
-    if not wallets_repository.is_wallet_exist(db, current_user.id, operation.wallet_name):
+def add_expense(
+    db: Session,
+    current_user: User,
+    operation: OperationRequest
+) -> OperationResponse:
+    if not wallets_repository.wallet_exist(db, current_user.id, operation.wallet_name):
         raise HTTPException(
             status_code=404,
             detail=f"Wallet '{operation.wallet_name}' not found"
@@ -46,7 +55,7 @@ def add_expense(db: Session, current_user: User, operation: OperationRequest) ->
             detail=f"Not enough money. Available: '{wallet.balance}'"
         )
 
-    wallet: Wallet | None = wallets_repository.add_expanse(db, current_user.id, operation.wallet_name, operation.amount)
+    wallet.balance -= operation.amount
     operation: Operation | None = operations_repository.create_operation(
         db=db,
         wallet_id=wallet.id,
@@ -75,7 +84,7 @@ def get_operation_list(
             )
         wallets_ids = [wallet.id]
     else:
-        wallets = wallets_repository.get_all_wallets(db, current_user.id)
+        wallets = wallets_repository.get_wallets_by_id(db, current_user.id)
         wallets_ids = [w.id for w in wallets]
 
     operations = operations_repository.get_operations_list(
@@ -91,7 +100,11 @@ def get_operation_list(
     return result
 
 async def transfer_between_wallets(
-    db: Session, user_id: int, from_wallet_id: int, to_wallet_id: int, amount: Decimal
+    db: Session,
+    user_id: int,
+    from_wallet_id: int,
+    to_wallet_id: int,
+    amount: Decimal
 ) -> OperationResponse:
     from_wallet = wallets_repository.get_wallet_by_id(db, user_id, from_wallet_id)
     to_wallet = wallets_repository.get_wallet_by_id(db, user_id, to_wallet_id)

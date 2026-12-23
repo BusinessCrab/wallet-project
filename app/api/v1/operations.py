@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.dependency import get_db, get_current_user
 from app.models import User
-from app.schemas import OperationRequest, OperationResponse, TransferCreateSchema
+from app.schemas import OperationRequest, OperationResponse, TransferResponse
 from app.service import operations as operations_service
 
 router = APIRouter()
@@ -44,7 +44,7 @@ def get_operations_list(
 
 @router.post("/operations/transfer", response_model=OperationResponse)
 async def create_transfer(
-    payload: TransferCreateSchema,
+    payload: TransferResponse,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
