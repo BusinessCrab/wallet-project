@@ -75,7 +75,7 @@ def get_operation_list(
     date_from: datetime | None = None,
     date_to: datetime | None = None
 ) -> list[OperationResponse]:
-    if wallet_id:
+    '''if wallet_id:
         wallet = wallets_repository.get_wallet_by_id(db, current_user.id, wallet_id)
         if not wallet:
             raise HTTPException(
@@ -84,7 +84,7 @@ def get_operation_list(
             )
         wallets_ids = [wallet.id]
     else:
-        wallets = wallets_repository.get_wallets_by_id(db, current_user.id)
+        wallets = wallets_repository.get_wallets_by_user_id(db, current_user.id)
         wallets_ids = [w.id for w in wallets]
 
     operations = operations_repository.get_operations_list(
@@ -97,7 +97,29 @@ def get_operation_list(
     result = []
     for operation in operations:
         result.append(OperationResponse.model_validate(operation))
-    return result
+    return result'''
+
+    if date_from is not None and date_to is not None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Dates is not found"
+        )
+
+    if wallet_id is not None:
+        wallets_repository.get_wallet_by_id(db, current_user.id, wallet_id)
+
+    operations = operations_repository.get_operations_list(
+        db=db,
+        user_id=current_user.id,
+        wallet_id = wallet_id,
+        date_from=date_from,
+        date_to=date_to
+    )
+
+    return [
+        OperationResponse.model_validate(operation)
+        for operation in operations
+    ]
 
 async def transfer_between_wallets(
     db: Session,

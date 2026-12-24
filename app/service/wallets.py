@@ -10,7 +10,7 @@ from app.repository import wallets as wallets_repository
 from app.service import exchange as exchange_service
 
 async def get_total_balance(db: Session, current_user: User) -> TotalBalance:
-    wallets: list[Wallet] = wallets_repository.get_wallets_by_id(db, current_user.id)
+    wallets: list[Wallet] = wallets_repository.get_wallets_by_user_id(db, current_user.id)
     total_balance = Decimal(0)
 
     for wallet in wallets:
@@ -36,5 +36,5 @@ def create_wallet(db: Session, current_user: User, wallet: CreateWalletRequest) 
     return WalletResponse.model_validate(wallet)
 
 def get_all_wallets(db: Session, current_user: User) -> list[WalletResponse]:
-    wallets = wallets_repository.get_wallets_by_id(db, current_user.id)
+    wallets = wallets_repository.get_wallets_by_user_id(db, current_user.id)
     return [WalletResponse.model_validate(wallet) for wallet in wallets]

@@ -47,7 +47,7 @@ def get_wallet_by_name(
 
     return db.scalar(statement)
 
-def get_wallets_by_id(
+def get_wallets_by_user_id(
     db: Session,
     user_id: int
 ) -> list[Wallet]:
