@@ -38,16 +38,6 @@ def get_operations_list(
     date_from: datetime | None = None,
     date_to: datetime | None = None,
 ) -> list[Operation]:
-    '''query = db.query(Operation).filter(Operation.wallet_id.in_(wallet_ids))
-
-    if date_from:
-        query = query.filter(Operation.created_at >= date_from)
-
-    if date_to:
-        query = query.filter(Operation.created_at >= date_to)
-
-    return query.all()'''
-
     statement = (
         select(Operation)
         .join(Wallet, Operation.wallet_id == Wallet.id)

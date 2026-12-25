@@ -55,7 +55,7 @@ def get_wallets_by_user_id(
         select(Wallet)
         .where(Wallet.user_id == user_id)
     )
-    # wallets: list[Wallet] = db.query(Wallet).filter(User.id == user_id).all()
+
     return list(db.scalars(statement))
 
 def create_wallet(

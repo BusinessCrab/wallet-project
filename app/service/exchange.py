@@ -5,6 +5,7 @@ import requests
 import aiohttp
 
 from app.enum import CurrencyEnum
+from app.exceptions import ExchangeRateUnavailableException
 
 FALLBACK_RATES: Dict[Tuple[str, str], Decimal] = {
     (CurrencyEnum.USD, CurrencyEnum.RUB): Decimal(str(95.0)),
@@ -30,7 +31,7 @@ async def get_exchange_rate(base: CurrencyEnum, target: CurrencyEnum) -> Decimal
 
         if rate is not None and isinstance(rate, (int, float)):
             return Decimal(rate)
-        raise KeyError("Rate not found")
+        raise ExchangeRateUnavailableException()
 
     except Exception:
         return FALLBACK_RATES.get((base, target), Decimal(1))

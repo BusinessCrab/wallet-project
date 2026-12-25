@@ -6,6 +6,7 @@ from app import transaction
 from app.repository import users as users_repository
 from app.schemas import UserResponse
 from app.transaction import transaction
+from app.exceptions import UserAlreadyExistsException
 
 def create_user(
     db: Session,
@@ -13,10 +14,8 @@ def create_user(
 ) -> UserResponse:
     with transaction(db):
         if users_repository.get_user(db, login):
-            raise HTTPException(
-                status_code=400,
-                detail=f"User '{login}' already exists"
-            )
+            raise UserAlreadyExistsException(login)
+
         user = users_repository.create_user(db, login)
 
         return UserResponse.model_validate(user)

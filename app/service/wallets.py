@@ -9,7 +9,28 @@ from app.schemas import CreateWalletRequest, WalletResponse, TotalBalance
 from app.repository import wallets as wallets_repository
 from app.service import exchange as exchange_service
 from app.transaction import transaction
+from app.exceptions import WalletAlreadyExistsException
 
+
+def create_wallet(
+    db: Session,
+    current_user: User,
+    wallet: CreateWalletRequest
+) -> WalletResponse | None:
+    with transaction(db):
+        if wallets_repository.wallet_exist(db, current_user.id, wallet.name):
+            raise WalletAlreadyExistsException(wallet.name)
+
+        wallet: Wallet = wallets_repository.create_wallet(db, current_user.id, wallet.name, wallet.initial_balance, wallet.currency)
+
+        return WalletResponse.model_validate(wallet)
+
+def get_all_wallets(
+    db: Session,
+    current_user: User
+) -> list[WalletResponse] | None:
+    wallets = wallets_repository.get_wallets_by_user_id(db, current_user.id)
+    return [WalletResponse.model_validate(wallet) for wallet in wallets]
 
 async def get_total_balance(
     db: Session,
@@ -27,26 +48,3 @@ async def get_total_balance(
 
 
     return TotalBalance(total_balance=total_balance)
-
-def create_wallet(
-    db: Session,
-    current_user: User,
-    wallet: CreateWalletRequest
-) -> WalletResponse | None:
-    with transaction(db):
-        if wallets_repository.wallet_exist(db, current_user.id, wallet.name):
-            raise HTTPException(
-                status_code=404,
-                detail=f"Wallet '{wallet.name}' already exists"
-            )
-
-        wallet: Wallet = wallets_repository.create_wallet(db, current_user.id, wallet.name, wallet.initial_balance, wallet.currency)
-
-        return WalletResponse.model_validate(wallet)
-
-def get_all_wallets(
-    db: Session,
-    current_user: User
-) -> list[WalletResponse] | None:
-    wallets = wallets_repository.get_wallets_by_user_id(db, current_user.id)
-    return [WalletResponse.model_validate(wallet) for wallet in wallets]

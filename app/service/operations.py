@@ -11,6 +11,11 @@ from app.repository import wallets as wallets_repository
 from app.repository import operations as operations_repository
 from app.service.exchange import get_exchange_rate
 from app.transaction import transaction
+from app.exceptions import (
+    WalletNotFoundException,
+    InsufficientFundsException,
+    InvalidDateRangeException
+)
 
 def add_income(
     db: Session,
@@ -19,10 +24,7 @@ def add_income(
 ) -> OperationResponse:
     with transaction(db):
         if not wallets_repository.wallet_exist(db, current_user.id, operation.wallet_name):
-            raise HTTPException(
-                status_code=404,
-                detail=f"Wallet '{operation.wallet_name}' not found"
-            )
+            raise WalletNotFoundException(operation.wallet_name)
 
         wallet = wallets_repository.get_wallet_by_name(db, current_user.id, operation.wallet_name)
         wallet.balance += operation.amount
@@ -44,17 +46,11 @@ def add_expense(
 ) -> OperationResponse:
     with transaction(db):
         if not wallets_repository.wallet_exist(db, current_user.id, operation.wallet_name):
-            raise HTTPException(
-                status_code=404,
-                detail=f"Wallet '{operation.wallet_name}' not found"
-            )
+            raise WalletNotFoundException(operation.wallet_name)
 
         wallet = wallets_repository.get_wallet_by_name(db, current_user.id, operation.wallet_name)
         if wallet.balance < operation.amount:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Not enough money. Available: '{wallet.balance}'"
-            )
+            raise InsufficientFundsException(wallet.balance)
 
         wallet.balance -= operation.amount
         operation: Operation | None = operations_repository.create_operation(
@@ -76,10 +72,7 @@ def get_operation_list(
     date_to: datetime | None = None
 ) -> list[OperationResponse]:
     if date_from is not None and date_to is not None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Dates is not found"
-        )
+        raise InvalidDateRangeException()
 
     if wallet_id is not None:
         wallets_repository.get_wallet_by_id(db, current_user.id, wallet_id)
@@ -108,14 +101,14 @@ async def transfer_between_wallets(
         from_wallet = wallets_repository.get_wallet_by_id(db, user_id, from_wallet_id)
         to_wallet = wallets_repository.get_wallet_by_id(db, user_id, to_wallet_id)
 
-        if not from_wallet or not to_wallet:
-            raise HTTPException(404, "Wallet not found!")
+        if not from_wallet:
+            raise WalletNotFoundException(from_wallet.name)
+
+        if not to_wallet:
+            raise WalletNotFoundException(to_wallet.name)
 
         if from_wallet.balance < amount:
-            raise HTTPException(
-                400,
-                f"Not enough money: {from_wallet.balance} {from_wallet.currency}"
-            )
+            raise InsufficientFundsException(from_wallet.balance)
 
         target_amount = amount
         if from_wallet.currency != to_wallet.currency:
