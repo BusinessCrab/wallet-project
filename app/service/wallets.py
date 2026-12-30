@@ -1,15 +1,14 @@
 from decimal import Decimal
 
-from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.enum import CurrencyEnum
+from app.exceptions import WalletAlreadyExistsException
 from app.models import Wallet, User
-from app.schemas import CreateWalletRequest, WalletResponse, TotalBalance
 from app.repository import wallets as wallets_repository
+from app.schemas import CreateWalletRequest, WalletResponse, TotalBalance
 from app.service import exchange as exchange_service
 from app.transaction import transaction
-from app.exceptions import WalletAlreadyExistsException
 
 
 def create_wallet(

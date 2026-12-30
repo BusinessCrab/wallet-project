@@ -1,96 +1,234 @@
 from decimal import Decimal
+from http.client import responses
 
-from tests.conftest import auth_headers
+import pytest
+
+from app.enum import CurrencyEnum
+from app.exceptions import ExchangeRateUnavailableException
 
 
-def test_create_wallet_success(db_session, client, user, auth_headers):
-    # Act
-    response = client.post(
+@pytest.mark.parametrize(
+    "fields, balance, currency",
+    [
+        (
+                {},
+                "0",
+                "rub"
+        ),
+        (
+                {
+                    "initial_balance": "50.45",
+                    "currency": "usd"
+                },
+                "50.45",
+                "usd"
+        ),
+        (
+                {
+                    "initial_balance": 10,
+                    "currency": "eur"
+                },
+                "10",
+                "eur"
+        )
+    ]
+)
+def test_create_wallet(
+    api,
+    fields,
+    balance,
+    currency,
+    snapshot
+):
+    response = api.post(
         "/api/v1/wallets",
         json={
+            "name": "   cash    ",
+            **fields
+        }
+    )
+
+    assert response.status_code == 200
+
+    wallet = response.json()
+
+    assert wallet["id"] > 0
+    assert wallet["name"] == "cash"
+    assert wallet["currency"] == currency
+    assert Decimal(wallet["balance"]) == Decimal(balance)
+
+    assert snapshot() == (
+        {wallet["id"]: Decimal(balance)},
+        []
+    )
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"name": "  "},
+        {"name": "x" * 128},
+        {"name": None},
+        {
             "name": "cash",
-            "initial_balance": 50
+            "initial_balance": "-0.01"
         },
-        headers=auth_headers
-    )
-
-    # Assert
-    assert response.status_code == 200
-    assert response.json()["message"] == f"Wallet 'cash' created"
-    assert response.json()["wallet"] == "cash"
-    assert Decimal(str(response.json()["balance"])) == Decimal(50)
-
-def test_create_wallet_already_exists(db_session, client, user, wallet, auth_headers):
-    # Act
-    response = client.post(
-        "api/v1/wallets",
-        json={
-            "name": "card",
-            "initial_balance": 50
+        {
+            "name": "cash",
+            "initial_balance": "NaN"
         },
-        headers=auth_headers
-    )
-
-    # Assert
-    assert response.status_code == 404
-
-def test_create_wallet_empty_name(db_session, client, user, wallet, auth_headers):
-    # Act
-    response = client.post(
-        "api/v1/wallets",
-        json={
-            "name": "   ",
-            "initial_balance": 50
-        },
-        headers=auth_headers
+        {
+            "name": "cash",
+            "currency": "gbp"
+        }
+    ]
+)
+def test_invalid_wallet(api, body, snapshot):
+    response = api.post(
+        "/api/v1/wallets",
+        json=body
     )
 
     assert response.status_code == 422
 
-def test_create_wallet_negative_initial_balance(db_session, client, user, wallet, auth_headers):
-    # Act
-    response = client.post(
-        "api/v1/wallets",
-        json={
-            "name": "card",
-            "initial_balance": -100.0
-        },
-        headers=auth_headers
+    assert snapshot() == ({}, [])
+
+def test_duplicate_wallet(api, wallet, snapshot):
+    response = api.post(
+        "/api/v1/wallets",
+        json={"name": " card "}
     )
 
-    assert response.status_code == 422
+    assert response.status_code == 409
 
-def test_get_balance_success(db_session, client, user, wallet, auth_headers):
-    # Act
-    response = client.get(
-        "api/v1/balance",
-        params={"wallet_name": "card"},
-        headers = auth_headers
+    assert response.json() == {
+        "detail": "Wallet 'card' already exists"
+    }
+
+    assert snapshot() == (
+        {wallet.id: wallet.balance},
+        []
     )
 
-    # Assert
+def test_names_and_listing_scoped_to_owner(
+    api,
+    make_wallet,
+    other
+):
+    make_wallet(owner=other)
+
+    cash = make_wallet(
+        "cash",
+        "12.34",
+        "eur"
+    )
+
+    response = api.post(
+        "/api/v1/wallets",
+        json={"name": "card"}
+    )
+
     assert response.status_code == 200
-    assert response.json()["Wallet"] == "card"
-    assert Decimal(str(response.json()["Balance"])) == Decimal(200)
 
-def test_get_balance_not_found(db_session, client, user, auth_headers):
-    # Act
-    response = client.get(
-        "api/v1/balance",
-        params={"wallet_name": "card"},
-        headers = auth_headers
-    )
+    listing = api.get("/api/v1/wallets")
 
-    # Assert
-    assert response.status_code == 404
+    assert listing.status_code == 200
 
-def test_get_balance_all_wallets(db_session, client, user, wallet, auth_headers):
-    # Act
-    response = client.get(
-        "api/v1/balance",
-        headers=auth_headers
-    )
+    items = {
+        wallet["id"]: wallet
+        for wallet in listing.json()
+    }
 
-    # Assert
+    assert set(items) == {
+        cash.id,
+        response.json()["id"]
+    }
+
+    assert items[cash.id]["currency"] == "eur"
+
+    assert Decimal(
+        items[cash.id]["balance"]
+    ) == Decimal("12.34")
+
+def test_no_wallets(api, rate):
+    response = api.get("/api/v1/wallets")
+
     assert response.status_code == 200
-    assert Decimal(str(response.json()["total_balance"])) == Decimal(200)
+    assert response.json() == []
+
+    total = api.get("/api/v1/total_balance")
+
+    assert total.status_code == 200
+    assert Decimal(total.json()["total_balance"]) == 0
+
+    rate.assert_not_awaited()
+
+def test_total_rubles(api, make_wallet, rate):
+    make_wallet()
+    make_wallet("cash", "29.99")
+
+    response = api.get("/api/v1/total_balance")
+
+    assert response.status_code == 200
+
+    assert Decimal(
+        response.json()["total_balance"]
+    ) == Decimal('229.9900000000')
+
+    rate.assert_not_awaited()
+
+def test_total_converts_only_owned_wallets(
+    api,
+    make_wallet,
+    other,
+    rate
+):
+    make_wallet("rub", "10")
+    make_wallet("usd", "2", "usd")
+    make_wallet("eur", "3", "eur")
+
+    make_wallet(
+        "foreign",
+        "500",
+        "usd",
+        owner=other
+    )
+
+    rates = {
+        CurrencyEnum.USD: Decimal("90.25"),
+        CurrencyEnum.EUR: Decimal("100.10")
+    }
+
+    def convert(base, target):
+        assert target == CurrencyEnum.RUB
+
+        return rates[base]
+
+    rate.side_effect = convert
+
+    response = api.get("/api/v1/total_balance")
+
+    assert response.status_code == 200
+
+    assert Decimal(
+        response.json()["total_balance"]
+    ) == Decimal("490.80")
+
+    assert rate.await_count == 2
+
+def test_total_rate_unavailable(
+    api,
+    make_wallet,
+    rate
+):
+    make_wallet(currency="usd")
+
+    rate.side_effect = ExchangeRateUnavailableException()
+
+    response = api.get("/api/v1/total_balance")
+
+    assert response.status_code == 503
+
+    assert response.json() == {
+        "detail": "Exchange rate is unavailable"
+    }

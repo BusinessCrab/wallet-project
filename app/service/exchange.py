@@ -1,7 +1,6 @@
 from decimal import Decimal
 from typing import Dict, Tuple
 
-import requests
 import aiohttp
 
 from app.enum import CurrencyEnum

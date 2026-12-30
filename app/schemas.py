@@ -72,9 +72,13 @@ class OperationResponse(BaseModel):
     created_at: datetime
 
 class TransferResponse(BaseModel):
-    from_wallet_id: int
-    to_wallet_id: int
-    amount: Decimal
+    from_wallet_id: int = Field(gt=0)
+    to_wallet_id: int = Field(gt=0)
+    amount: Decimal = Field(
+        gt=0,
+        max_digits=18,
+        decimal_places=2
+    )
 
     @field_validator("to_wallet_id")
     @classmethod

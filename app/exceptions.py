@@ -5,7 +5,7 @@ class BaseException(Exception):
     '''base exception'''
 
 class WalletNotFoundException(BaseException):
-    def __init__(self, wallet: str | int):
+    def __init__(self, wallet: str):
         super().__init__(f"Wallet '{wallet}' not found")
 
 class WalletAlreadyExistsException(BaseException):

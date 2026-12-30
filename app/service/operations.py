@@ -1,11 +1,10 @@
 from datetime import datetime
 from decimal import Decimal
 
-from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.enum import OperationType
-from app.models import Wallet, User, Operation
+from app.models import User, Operation
 from app.schemas import OperationRequest, OperationResponse
 from app.repository import wallets as wallets_repository
 from app.repository import operations as operations_repository
@@ -97,7 +96,7 @@ async def transfer_between_wallets(
     to_wallet_id: int,
     amount: Decimal
 ) -> OperationResponse:
-    if transaction(db):
+    with transaction(db):
         from_wallet = wallets_repository.get_wallet_by_id(db, user_id, from_wallet_id)
         to_wallet = wallets_repository.get_wallet_by_id(db, user_id, to_wallet_id)
 
